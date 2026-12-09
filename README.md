@@ -1,5 +1,7 @@
 # webhook-relay
 
+[![CI](https://github.com/soumikseth/webhook-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/soumikseth/webhook-relay/actions/workflows/ci.yml)
+
 A webhook inspector and **reliable relay**: receive any JSON webhook, inspect the
 exact headers and body, forward it to your target with **HMAC signatures**,
 **exponential-backoff retries**, a **dead-letter queue**, and one-click **replays**.
