@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Unit + H2 integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Verify
+        run: mvn -B verify
+
+  postgres-smoke:
+    name: PostgreSQL end-to-end smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: relay
+          POSTGRES_USER: relay
+          POSTGRES_PASSWORD: relay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U relay -d relay"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build
+        run: mvn -B -DskipTests package
+
+      - name: Start target stub
+        run: |
+          cat > stub.py <<'PY'
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+
+          class Handler(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  length = int(self.headers.get("content-length", 0))
+                  self.rfile.read(length)
+                  self.send_response(200)
+                  self.send_header("content-type", "application/json")
+                  self.end_headers()
+                  self.wfile.write(b'{"ok":true}')
+
+              def log_message(self, *args):
+                  pass
+
+          HTTPServer(("127.0.0.1", 9099), Handler).serve_forever()
+          PY
+          python3 stub.py &
+
+      - name: Start relay against PostgreSQL
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/relay
+          DATABASE_USER: relay
+          DATABASE_PASSWORD: relay
+          ADMIN_TOKEN: dev-token
+        run: |
+          java -jar target/webhook-relay-*.jar \
+            --server.port=8080 --relay.worker.interval-ms=300 > relay.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf http://localhost:8080/health >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://localhost:8080/health
+
+      - name: Deliver an event end to end
+        run: |
+          set -euo pipefail
+          curl -sf -X POST localhost:8080/api/endpoints \
+            -H 'Content-Type: application/json' \
+            -H 'X-Admin-Token: dev-token' \
+            -d '{"name":"CI","slug":"ci","targetUrl":"http://127.0.0.1:9099/hook","secret":"whsec_ci"}' \
+            > endpoint.json
+          curl -sf -X POST localhost:8080/in/ci \
+            -H 'Content-Type: application/json' \
+            -d '{"hello":"ci"}' > ingest.json
+          ID=$(python3 -c "import json;print(json.load(open('ingest.json'))['id'])")
+          STATUS=UNKNOWN
+          for i in $(seq 1 20); do
+            STATUS=$(curl -s "localhost:8080/api/events/$ID" \
+              | python3 -c "import sys,json;print(json.load(sys.stdin)['summary']['status'])")
+            [ "$STATUS" = "DELIVERED" ] && break
+            sleep 1
+          done
+          test "$STATUS" = "DELIVERED"
+          echo "event $ID delivered"
+
+      - name: Relay logs
+        if: always()
+        run: tail -100 relay.log

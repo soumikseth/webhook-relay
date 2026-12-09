@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: webhook-relay
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/relay}
+    username: ${DATABASE_USER:relay}
+    password: ${DATABASE_PASSWORD:relay}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+relay:
+  # Mutating /api calls require this header. Change it anywhere real.
+  admin-token: ${ADMIN_TOKEN:dev-token}
+  ingest:
+    max-body-bytes: ${MAX_BODY_BYTES:1048576}
+  delivery:
+    timeout-seconds: ${DELIVERY_TIMEOUT_SECONDS:10}
+    max-response-bytes: 2048
+  backoff:
+    base-seconds: ${BACKOFF_BASE_SECONDS:2}
+    max-seconds: ${BACKOFF_MAX_SECONDS:300}
+  worker:
+    enabled: ${WORKER_ENABLED:true}
+    interval-ms: 2000
+    batch-size: 20
+    stale-after-seconds: 120
+
+logging:
+  level:
+    dev.soumikseth.relay: INFO
