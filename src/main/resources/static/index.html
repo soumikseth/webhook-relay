@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>webhook-relay — inspect, retry, replay</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="/">
+        <span class="mark" aria-hidden="true">WH</span>
+        <span class="brand-text">
+          <strong>webhook-relay</strong>
+          <small>Inspect &middot; retry &middot; replay</small>
+        </span>
+      </a>
+      <div class="top-actions">
+        <label class="token-field">
+          <span>Admin token</span>
+          <input id="token" type="password" autocomplete="off" placeholder="dev-token">
+        </label>
+        <button id="new-endpoint" class="btn primary" type="button">New endpoint</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="stats" id="stats" aria-label="Delivery statistics"></section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Endpoints</h2>
+          <p class="hint">Point a sender at <code>/in/&lt;slug&gt;</code>. Every call is captured, then forwarded to the target.</p>
+        </div>
+      </div>
+      <div id="endpoints" class="endpoints"></div>
+      <p id="endpoints-empty" class="empty" hidden>No endpoints yet. Create one to get an ingest URL.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>Events</h2></div>
+        <label class="filter">Status
+          <select id="status-filter">
+            <option value="">All</option>
+            <option>PENDING</option>
+            <option>DELIVERING</option>
+            <option>RETRYING</option>
+            <option>DELIVERED</option>
+            <option>DEAD</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table class="events">
+          <thead>
+            <tr>
+              <th>Status</th><th>Endpoint</th><th>Method</th><th>Received</th><th>Attempts</th><th>Last error</th>
+            </tr>
+          </thead>
+          <tbody id="events-body"></tbody>
+        </table>
+        <p id="events-empty" class="empty" hidden>No events yet. Send one to an endpoint above.</p>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>DB-backed queue &middot; exponential backoff &middot; HMAC signatures &middot; replays</span>
+      <a href="/health">health</a>
+    </footer>
+  </main>
+
+  <aside id="drawer" class="drawer" hidden aria-label="Event detail">
+    <div class="drawer-head">
+      <div><span class="eyebrow">Event</span><h2 id="drawer-title">—</h2></div>
+      <button id="drawer-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="modal" class="modal" hidden>
+    <form id="endpoint-form" class="modal-card">
+      <div class="modal-head">
+        <h2>New endpoint</h2>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <label>Name<input name="name" required maxlength="120" placeholder="Stripe events"></label>
+      <label>Slug <span class="muted">(optional)</span><input name="slug" maxlength="64" placeholder="stripe"></label>
+      <label>Target URL<input name="targetUrl" required type="url" placeholder="https://example.com/webhooks/stripe"></label>
+      <label>Signing secret <span class="muted">(optional)</span><input name="secret" maxlength="255" placeholder="whsec_..."></label>
+      <div class="row">
+        <label>Max attempts<input name="maxAttempts" type="number" min="1" max="20" value="6"></label>
+        <label class="check"><input name="active" type="checkbox" checked> Active</label>
+      </div>
+      <p id="form-error" class="form-error" hidden></p>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn">Cancel</button>
+        <button type="submit" class="btn primary">Create endpoint</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
